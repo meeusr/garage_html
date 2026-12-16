@@ -72,11 +72,16 @@
       setConnected(false);
       setStatus("Verbinding verbroken", "err");
     }
-    async function getRememberedDevice() {
-      const savedId = localStorage.getItem("esp32DeviceId");
-  const allowed = await navigator.bluetooth.getDevices();
-  const remembered = allowed.find(d => d.id === savedId);
 
+
+    async function getRememberedDevice() {
+  const savedId = localStorage.getItem("esp32DeviceId");
+
+  const allowed = typeof navigator.bluetooth.getDevices === "function"
+    ? await navigator.bluetooth.getDevices()
+    : [];
+
+  const remembered = allowed.find(d => d.id === savedId);
   if (remembered) return remembered;
 
   const selected = await navigator.bluetooth.requestDevice({
@@ -87,6 +92,7 @@
   localStorage.setItem("esp32DeviceId", selected.id);
   return selected;
 }
+    
     async function connectBLE() {
       if (!navigator.bluetooth) {
         setStatus("Web Bluetooth is niet beschikbaar. Open deze pagina in Chrome op Android via HTTPS.", "err");
@@ -97,7 +103,6 @@
       setStatus("Selecteer de ESP32 in de Bluetooth-keuzelijst...");
 
       try {
-        setStatus("getDevices: " + typeof navigator.bluetooth.getDevices);
 device = await getRememberedDevice();
         device.addEventListener("gattserverdisconnected", onDisconnected);
 
