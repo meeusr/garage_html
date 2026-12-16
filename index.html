@@ -97,6 +97,7 @@
       setStatus("Selecteer de ESP32 in de Bluetooth-keuzelijst...");
 
       try {
+        setStatus("getDevices: " + typeof navigator.bluetooth.getDevices);
 device = await getRememberedDevice();
         device.addEventListener("gattserverdisconnected", onDisconnected);
 
