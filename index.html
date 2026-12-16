@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32 garagedeur</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; padding: 24px;
+      display: grid; place-items: center;
+      background: #121212; color: #f5f5f5;
+    }
+    main {
+      width: 100%; max-width: 380px; padding: 24px;
+      border-radius: 16px; background: #1e1e1e;
+      box-shadow: 0 8px 24px #0006;
+    }
+    h1 { text-align: center; font-size: 1.4rem; }
+    #status {
+      padding: 12px; margin: 20px 0; border-radius: 8px;
+      text-align: center; background: #2c2c2c; overflow-wrap: anywhere;
+    }
+    #status.ok { background: #1b4332; color: #95d5b2; }
+    #status.err { background: #590d22; color: #ffccd5; }
+    button {
+      width: 100%; padding: 16px; margin: 8px 0;
+      border: 0; border-radius: 12px; font-size: 1.1rem;
+      font-weight: 600; color: white; cursor: pointer;
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #connectBtn { background: #2563eb; }
+    #openBtn { background: #16a34a; }
+    #closeBtn { background: #dc2626; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ESP32 garagedeur</h1>
+    <div id="status" role="status">Niet verbonden</div>
+
+    <button id="connectBtn">Verbind met ESP32</button>
+    <button id="openBtn" disabled>AAN / OPEN</button>
+    <button id="closeBtn" disabled>UIT / SLUIT</button>
+  </main>
+
+  <script>
+    const SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+
+    const statusEl = document.getElementById("status");
+    const connectBtn = document.getElementById("connectBtn");
+    const openBtn = document.getElementById("openBtn");
+    const closeBtn = document.getElementById("closeBtn");
+
+    let device = null;
+    let rxCharacteristic = null;
+
+    function setStatus(message, type = "") {
+      statusEl.textContent = message;
+      statusEl.className = type;
+    }
+
+    function setConnected(connected) {
+      openBtn.disabled = !connected;
+      closeBtn.disabled = !connected;
+      connectBtn.textContent = connected ? "Verbonden" : "Verbind met ESP32";
+    }
+
+    function onDisconnected() {
+      rxCharacteristic = null;
+      setConnected(false);
+      setStatus("Verbinding verbroken", "err");
+    }
+
+    async function connectBLE() {
+      if (!navigator.bluetooth) {
+        setStatus("Web Bluetooth is niet beschikbaar. Open deze pagina in Chrome op Android via HTTPS.", "err");
+        return;
+      }
+
+      connectBtn.disabled = true;
+      setStatus("Selecteer de ESP32 in de Bluetooth-keuzelijst...");
+
+      try {
+        device = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [SERVICE_UUID] }]
+        });
+
+        device.addEventListener("gattserverdisconnected", onDisconnected);
+
+        setStatus("Verbinden met " + (device.name || "ESP32") + "...");
+        const server = await device.gatt.connect();
+
+        setStatus("BLE-service zoeken...");
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        rxCharacteristic = await service.getCharacteristic(RX_UUID);
+
+        setConnected(true);
+        setStatus("Verbonden met " + (device.name || "ESP32"), "ok");
+      } catch (err) {
+        console.error("BLE-verbinding mislukt:", err);
+        const detail = err instanceof Error
+          ? err.name + ": " + err.message
+          : String(err);
+        setConnected(false);
+        setStatus("Verbinden mislukt — " + detail, "err");
+      } finally {
+        connectBtn.disabled = false;
+      }
+    }
+
+    async function sendCommand(command) {
+      if (!rxCharacteristic) {
+        setStatus("Maak eerst verbinding met de ESP32.", "err");
+        return;
+      }
+
+      openBtn.disabled = true;
+      closeBtn.disabled = true;
+
+      try {
+        const data = new TextEncoder().encode(command);
+
+        if (typeof rxCharacteristic.writeValueWithResponse === "function") {
+          await rxCharacteristic.writeValueWithResponse(data);
+        } else {
+          await rxCharacteristic.writeValue(data);
+        }
+
+        setStatus("Verstuurd: " + command, "ok");
+      } catch (err) {
+        console.error("BLE-commando mislukt:", err);
+        const detail = err instanceof Error
+          ? err.name + ": " + err.message
+          : String(err);
+        setStatus("Versturen mislukt — " + detail, "err");
+      } finally {
+        const connected = Boolean(device && device.gatt && device.gatt.connected);
+        openBtn.disabled = !connected;
+        closeBtn.disabled = !connected;
+      }
+    }
+
+    connectBtn.addEventListener("click", connectBLE);
+    openBtn.addEventListener("click", () => sendCommand("AAN"));
+    closeBtn.addEventListener("click", () => sendCommand("UIT"));
+  </script>
+</body>
+</html>
