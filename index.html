@@ -103,7 +103,10 @@
       setStatus("Selecteer de ESP32 in de Bluetooth-keuzelijst...");
 
       try {
-device = await getRememberedDevice();
+        device = await navigator.bluetooth.requestDevice({
+  filters: [{ name: "ESP32-LOCK" }],
+  optionalServices: [SERVICE_UUID]
+});
         device.addEventListener("gattserverdisconnected", onDisconnected);
 
         setStatus("Verbinden met " + (device.name || "ESP32") + "...");
